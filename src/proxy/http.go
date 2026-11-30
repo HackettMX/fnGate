@@ -141,7 +141,14 @@ func (m *Manager) getProxy(r core.Route, incoming string) (*proxyEntry, error) {
 				req.URL.RawPath = ""
 			}
 			req.URL.Path = singleJoiningSlash(bd.BasePath, req.URL.Path)
-			req.Host = bd.Host
+			// 默认保留客户端原始 Host（等价 nginx 的 proxy_set_header Host $host），
+			// Gitea / GitLab / Nextcloud 等依赖 Host 生成对外链接的服务需要它；
+			// 关闭时退回后端地址，兼容少数要求 Host=后端的老应用。
+			if r.PreserveHost && originalHost != "" {
+				req.Host = originalHost
+			} else {
+				req.Host = bd.Host
+			}
 			if req.Header.Get("X-Forwarded-Host") == "" {
 				req.Header.Set("X-Forwarded-Host", originalHost)
 			}
@@ -152,6 +159,16 @@ func (m *Manager) getProxy(r core.Route, incoming string) (*proxyEntry, error) {
 				req.Header.Set("X-Real-IP", host)
 			}
 			for k, v := range headers {
+				// Host 由上面的 PreserveHost 统一管理；Go 里 Header["Host"] 本就不生效
+				// （真正决定 Host 头的是 req.Host），跳过避免误导。
+				if strings.EqualFold(k, "Host") {
+					continue
+				}
+				// 不支持 nginx 变量（$host / $scheme 等）：原样写入会变成字面量，
+				// 反而覆盖系统生成的 X-Forwarded-*，因此直接忽略。
+				if strings.HasPrefix(strings.TrimSpace(v), "$") {
+					continue
+				}
 				if strings.TrimSpace(v) == "" {
 					req.Header.Del(k)
 				} else {

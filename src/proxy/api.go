@@ -126,6 +126,7 @@ type routePayload struct {
 	Backend          string            `json:"backend"`
 	StripPrefix      *bool             `json:"strip_prefix"`
 	VerifyBackendTLS *bool             `json:"verify_backend_tls"`
+	PreserveHost     *bool             `json:"preserve_host"`
 	Websocket        *bool             `json:"websocket"`
 	TimeoutMS        int               `json:"timeout_ms"`
 	RequestHeaders   map[string]string `json:"request_headers"`
@@ -169,6 +170,15 @@ func (a *API) buildRoute(p routePayload, existing *core.Route) (core.Route, erro
 	}
 	if existing != nil && p.Websocket == nil {
 		r.Websocket = existing.Websocket
+	}
+	// 保留原始 Host：新路由默认开启，符合主流反代（nginx $host / Caddy /
+	// Traefik）行为；未携带该字段时沿用已有值。
+	r.PreserveHost = true
+	if p.PreserveHost != nil {
+		r.PreserveHost = *p.PreserveHost
+	}
+	if existing != nil && p.PreserveHost == nil {
+		r.PreserveHost = existing.PreserveHost
 	}
 	r.VerifyBackendTLS = false
 	if p.VerifyBackendTLS != nil {

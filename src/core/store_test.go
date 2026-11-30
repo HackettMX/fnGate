@@ -53,6 +53,21 @@ func TestMigrateFromOldVersion(t *testing.T) {
 	}
 }
 
+// v1 -> v2：存量路由应一次性开启「保留原始 Host」，
+// 修复升级后 Gitea / GitLab 等检测到内网 Host 的问题。
+func TestMigrateV1EnablesPreserveHost(t *testing.T) {
+	st := State{SchemaVersion: 1, Routes: []Route{{ID: "a"}, {ID: "b"}}}
+	from, changed, err := Migrate(&st)
+	if err != nil || !changed || from != 1 {
+		t.Fatalf("迁移结果异常: from=%d changed=%v err=%v", from, changed, err)
+	}
+	for _, r := range st.Routes {
+		if !r.PreserveHost {
+			t.Fatalf("路由 %s 迁移后应开启 PreserveHost", r.ID)
+		}
+	}
+}
+
 func TestSecretPathRejectsTraversal(t *testing.T) {
 	s := newTestStore(t)
 	for _, bad := range []string{"../escape", "/etc/passwd", "..", "a/../../b"} {

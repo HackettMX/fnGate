@@ -131,11 +131,13 @@
         '<div class="field full"><label>策略</label><div style="display:flex;gap:18px;flex-wrap:wrap">' +
         '<label class="checkbox"><input type="checkbox" id="r-strip" ' + (r.strip_prefix === false ? '' : 'checked') + ' /> 剥离路径前缀</label>' +
         '<label class="checkbox"><input type="checkbox" id="r-ws" ' + (r.websocket === false ? '' : 'checked') + ' /> WebSocket</label>' +
+        '<label class="checkbox"><input type="checkbox" id="r-preserve-host" ' + (r.preserve_host === false ? '' : 'checked') + ' /> 保留原始 Host</label>' +
         '<label class="checkbox"><input type="checkbox" id="r-verify" ' + (r.verify_backend_tls ? 'checked' : '') + ' /> 校验后端证书</label>' +
         '<label class="checkbox"><input type="checkbox" id="r-enabled" ' + (r.enabled === false ? '' : 'checked') + ' /> 启用</label>' +
         '</div></div>' +
         '<div class="field full"><label for="r-headers">请求头改写（每行 Key: Value，值为空表示删除该头）</label>' +
-        '<textarea id="r-headers" placeholder="X-Frame-Options: SAMEORIGIN">' + FG.esc(headersText(r.request_headers)) + '</textarea></div>' +
+        '<textarea id="r-headers" placeholder="X-Frame-Options: SAMEORIGIN">' + FG.esc(headersText(r.request_headers)) + '</textarea>' +
+        '<span class="hint">只支持静态值，不支持 $host / $scheme 等变量；Host 由「保留原始 Host」控制</span></div>' +
         '<div class="field full"><label for="r-desc">备注</label><input type="text" id="r-desc" value="' + FG.esc(r.description || '') + '" /></div>' +
         '</div><div class="modal-error field-error" style="margin-top:12px" hidden></div>',
       onSubmit: async function (mask) {
@@ -150,6 +152,7 @@
           cert_id: mask.querySelector('#r-cert').value,
           strip_prefix: mask.querySelector('#r-strip').checked,
           websocket: mask.querySelector('#r-ws').checked,
+          preserve_host: mask.querySelector('#r-preserve-host').checked,
           verify_backend_tls: mask.querySelector('#r-verify').checked,
           enabled: mask.querySelector('#r-enabled').checked,
           request_headers: parseHeaders(mask.querySelector('#r-headers').value),
@@ -236,7 +239,7 @@
                 '<td>' + (r.domains && r.domains.length ? r.domains.map(function (d) { return FG.esc(d); }).join('<br>') : '<span class="muted">任意</span>') + '</td>' +
                 '<td class="mono">' + FG.esc(r.path_prefix || '/') + (r.match_type === 'exact' ? ' <span class="muted">(精确)</span>' : '') + '</td>' +
                 '<td class="mono">' + FG.esc(r.backend) + '</td>' +
-                '<td class="muted" style="font-size:12px">' + (r.strip_prefix && r.path_prefix ? '剥前缀 · ' : '') + (r.websocket ? 'WS' : '无 WS') + (r.cert_id ? ' · 独立证书' : '') + '</td>' +
+                '<td class="muted" style="font-size:12px">' + (r.strip_prefix && r.path_prefix ? '剥前缀 · ' : '') + (r.websocket ? 'WS' : '无 WS') + (r.preserve_host === false ? ' · 改 Host' : '') + (r.cert_id ? ' · 独立证书' : '') + '</td>' +
                 '<td><span class="link" data-edit-route="' + FG.esc(r.id) + '">编辑</span>' +
                 '<span class="link" data-toggle-route="' + FG.esc(r.id) + '">' + (r.enabled ? '停用' : '启用') + '</span>' +
                 '<span class="link danger" data-del-route="' + FG.esc(r.id) + '">删除</span></td></tr>';

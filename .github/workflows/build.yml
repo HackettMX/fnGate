@@ -121,6 +121,10 @@ jobs:
 
             ### 本版变更
 
+            **1.2.22**
+            - **反向代理新增「保留原始 Host」并默认开启**：转发时把客户端原始 `Host` 透传给后端（等价 nginx `proxy_set_header Host $host` / Apache `ProxyPreserveHost On`）。修复 Gitea / GitLab / Nextcloud 等依赖 Host 生成对外链接的服务检测到内网地址、报 `The detected web site URL is "http://内网IP:端口/" ... Mismatched app.ini ROOT_URL` 的问题。存量路由升级时自动开启，可在路由「策略」里关闭（退回旧行为）。
+            - **请求头改写更安全**：忽略 `Host` 与 `$` 开头（nginx 变量）的值，避免字面量覆盖系统自动生成的 `X-Forwarded-Host` / `X-Forwarded-Proto`。
+
             **1.2.21**
             - **修复反向代理错误码被吞成 200**：状态记录器的幂等判断误用初始值为 200 的状态字段，导致 `400 / 404 / 502` 等错误响应全部被写成 `200`。典型症状是反代 WebSocket 握手失败时只报 `Unexpected response code: 200`，看不到真实原因（未开启 WS 支持、后端转发失败等）。现改用独立的 `wrote` 标志判断幂等，错误码如实返回。
             - 该回归由 1.2.7 的 WebSocket 502 修复引入，自 1.2.7 起所有版本均受影响。

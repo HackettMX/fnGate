@@ -1,7 +1,7 @@
 package core
 
 // CurrentSchema 是 state.json 的最新结构版本。
-const CurrentSchema = 1
+const CurrentSchema = 2
 
 type Settings struct {
 	AutoReapply     bool   `json:"auto_reapply"`
@@ -63,22 +63,26 @@ type Listener struct {
 }
 
 type Route struct {
-	ID               string            `json:"id"`
-	ListenerID       string            `json:"listener_id"`
-	Name             string            `json:"name"`
-	Domains          []string          `json:"domains"`
-	PathPrefix       string            `json:"path_prefix"`
-	MatchType        string            `json:"match_type"` // prefix | exact
-	Backend          string            `json:"backend"`
-	StripPrefix      bool              `json:"strip_prefix"`
-	VerifyBackendTLS bool              `json:"verify_backend_tls"`
-	Websocket        bool              `json:"websocket"`
-	TimeoutMS        int               `json:"timeout_ms"`
-	RequestHeaders   map[string]string `json:"request_headers,omitempty"`
-	CertID           string            `json:"cert_id"`
-	Enabled          bool              `json:"enabled"`
-	Description      string            `json:"description"`
-	CreatedAt        string            `json:"created_at"`
+	ID               string   `json:"id"`
+	ListenerID       string   `json:"listener_id"`
+	Name             string   `json:"name"`
+	Domains          []string `json:"domains"`
+	PathPrefix       string   `json:"path_prefix"`
+	MatchType        string   `json:"match_type"` // prefix | exact
+	Backend          string   `json:"backend"`
+	StripPrefix      bool     `json:"strip_prefix"`
+	VerifyBackendTLS bool     `json:"verify_backend_tls"`
+	// PreserveHost 保留客户端原始 Host 转发给后端（等价 nginx 的
+	// proxy_set_header Host $host）。Gitea / GitLab / Nextcloud 等依赖
+	// Host 生成对外链接的服务必须开启，否则会看到内网地址。
+	PreserveHost   bool              `json:"preserve_host"`
+	Websocket      bool              `json:"websocket"`
+	TimeoutMS      int               `json:"timeout_ms"`
+	RequestHeaders map[string]string `json:"request_headers,omitempty"`
+	CertID         string            `json:"cert_id"`
+	Enabled        bool              `json:"enabled"`
+	Description    string            `json:"description"`
+	CreatedAt      string            `json:"created_at"`
 }
 
 type ACMEMeta struct {

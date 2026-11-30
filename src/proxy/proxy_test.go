@@ -379,6 +379,97 @@ func TestWebSocketDisabledReturns400(t *testing.T) {
 	}
 }
 
+// 回归：开启「保留原始 Host」时，后端必须收到客户端原始 Host，
+// 而不是被改写成后端地址（否则 Gitea 等会检测到内网地址并告警）。
+func TestProxyPreserveHost(t *testing.T) {
+	var gotHost string
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHost = r.Host
+		_, _ = fmt.Fprintf(w, "ok")
+	}))
+	defer backend.Close()
+	u, err := url.Parse(backend.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newTestManager(t)
+	const lid = "listener-host"
+	if err := m.store.Update(func(s *core.State) error {
+		s.Listeners = append(s.Listeners, core.Listener{
+			ID: lid, Name: "host", Port: 0, Protocol: "http", Bind: "127.0.0.1", Enabled: true,
+		})
+		s.Routes = append(s.Routes, core.Route{
+			ID: "r-host", ListenerID: lid, Name: "host", MatchType: "prefix",
+			Backend: u.Host, PreserveHost: true, TimeoutMS: 5000, Enabled: true,
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if states := m.Apply(); len(states) != 1 || !states[0].Active {
+		t.Fatalf("入口启动失败: %+v", states)
+	}
+	m.mu.RLock()
+	rt := m.runtimes[lid]
+	m.mu.RUnlock()
+
+	req, _ := http.NewRequest("GET", "http://"+rt.ln.Addr().String()+"/", nil)
+	req.Host = "git.example.com:880"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if gotHost != "git.example.com:880" {
+		t.Fatalf("开启保留 Host 时应透传原始 Host，后端收到 %q", gotHost)
+	}
+}
+
+// 关闭「保留原始 Host」时，后端收到后端地址，保持旧行为。
+func TestProxyRewriteHostWhenDisabled(t *testing.T) {
+	var gotHost string
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHost = r.Host
+		_, _ = fmt.Fprintf(w, "ok")
+	}))
+	defer backend.Close()
+	u, err := url.Parse(backend.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newTestManager(t)
+	const lid = "listener-host-off"
+	if err := m.store.Update(func(s *core.State) error {
+		s.Listeners = append(s.Listeners, core.Listener{
+			ID: lid, Name: "host-off", Port: 0, Protocol: "http", Bind: "127.0.0.1", Enabled: true,
+		})
+		s.Routes = append(s.Routes, core.Route{
+			ID: "r-host-off", ListenerID: lid, Name: "host-off", MatchType: "prefix",
+			Backend: u.Host, PreserveHost: false, TimeoutMS: 5000, Enabled: true,
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if states := m.Apply(); len(states) != 1 || !states[0].Active {
+		t.Fatalf("入口启动失败: %+v", states)
+	}
+	m.mu.RLock()
+	rt := m.runtimes[lid]
+	m.mu.RUnlock()
+
+	req, _ := http.NewRequest("GET", "http://"+rt.ln.Addr().String()+"/", nil)
+	req.Host = "git.example.com:880"
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if gotHost != u.Host {
+		t.Fatalf("关闭保留 Host 时后端应收到 %q，实际 %q", u.Host, gotHost)
+	}
+}
+
 func wsAccept(key string) string {
 	h := sha1.Sum([]byte(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
 	return base64.StdEncoding.EncodeToString(h[:])
