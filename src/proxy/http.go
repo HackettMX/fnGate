@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"crypto/tls"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -16,6 +15,10 @@ import (
 
 	"fngate/core"
 )
+
+// 对外统一的 502 提示。后端地址、内网 IP、原始错误与网关标识都属于内部信息，
+// 只能写日志，不能出现在响应体里。
+const proxyBadGatewayBody = "内部服务错误，请稍后重试。\n"
 
 type proxyEntry struct {
 	rp        *httputil.ReverseProxy
@@ -177,18 +180,11 @@ func (m *Manager) getProxy(r core.Route, incoming string) (*proxyEntry, error) {
 			}
 		},
 		ErrorHandler: func(w http.ResponseWriter, req *http.Request, err error) {
+			// 完整错误（含后端地址）只进日志，对外统一为不含任何内部信息的提示。
 			m.log.Warn("转发到 %s 失败: %v", bd.URL(), err)
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)
-			// 区分"连不上后端"与"后端已连上但转发失败"，否则协议切换等
-			// 真实错误被统一写成"无法连接后端"，把排查引向网络方向。
-			var netErr net.Error
-			if errors.As(err, &netErr) || strings.Contains(err.Error(), "connection refused") ||
-				strings.Contains(err.Error(), "no such host") || strings.Contains(err.Error(), "timeout") {
-				_, _ = fmt.Fprintf(w, "fnGate: 无法连接后端 %s\n%v\n", bd.URL(), err)
-				return
-			}
-			_, _ = fmt.Fprintf(w, "fnGate: 转发到 %s 失败\n%v\n", bd.URL(), err)
+			_, _ = io.WriteString(w, proxyBadGatewayBody)
 		},
 	}
 	entry := &proxyEntry{rp: rp, backend: bd, transport: transport}
@@ -231,12 +227,12 @@ func (m *Manager) buildHTTPHandler(listenerID, scheme string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		view, ok := m.view.Load().(*runtimeView)
 		if !ok {
-			http.Error(w, "fnGate: 代理配置尚未就绪", http.StatusServiceUnavailable)
+			http.Error(w, "服务暂不可用，请稍后重试。", http.StatusServiceUnavailable)
 			return
 		}
 		l, ok := view.listeners[listenerID]
 		if !ok {
-			http.Error(w, "fnGate: 入口不存在", http.StatusServiceUnavailable)
+			http.Error(w, "服务暂不可用，请稍后重试。", http.StatusServiceUnavailable)
 			return
 		}
 		if scheme == "http" && l.TLS.RedirectHTTP {
@@ -259,14 +255,16 @@ func (m *Manager) buildHTTPHandler(listenerID, scheme string) http.Handler {
 		}
 		if !r.Websocket && strings.EqualFold(req.Header.Get("Upgrade"), "websocket") {
 			rec.WriteHeader(http.StatusBadRequest)
-			_, _ = fmt.Fprint(w, "fnGate: 该路由未开启 WebSocket 支持")
+			_, _ = io.WriteString(w, "该路由未开启 WebSocket 支持。\n")
 			m.access(req, http.StatusBadRequest, r.Name, "-", time.Since(start))
 			return
 		}
 		entry, err := m.getProxy(r, scheme)
 		if err != nil {
+			// 配置错误详情只进日志，对外不暴露后端地址或解析细节。
+			m.log.Warn("路由 %s 后端配置无效: %v", r.Name, err)
 			rec.WriteHeader(http.StatusBadGateway)
-			_, _ = fmt.Fprintf(w, "fnGate: 后端配置无效: %v", err)
+			_, _ = io.WriteString(w, proxyBadGatewayBody)
 			m.access(req, http.StatusBadGateway, r.Name, "-", time.Since(start))
 			return
 		}

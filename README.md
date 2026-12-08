@@ -269,6 +269,7 @@ git tag v1.2.3 && git push origin v1.2.3
 
 | 版本 | 主要变化 |
 |---|---|
+| **1.2.24** | 反向代理对外错误响应不再暴露内部信息：后端不可达、转发失败、配置无效统一返回友好的 502 提示，后端地址与原始错误只写日志 |
 | **1.2.23** | 反向代理未匹配到路由时直接返回空 `404`，不再输出含 fnGate 标识、入口端口与路由配置的提示页（避免扫描器探测内部结构） |
 | **1.2.22** | 反向代理新增「保留原始 Host」开关并默认开启（等价 nginx `proxy_set_header Host $host`），修复 Gitea / GitLab / Nextcloud 等检测到内网 Host、报 `Mismatched app.ini ROOT_URL` 的问题；请求头改写不再接受 `Host` 与 `$` 变量 |
 | **1.2.21** | 修复反向代理状态记录 bug：错误码被误吞成 200，导致 WebSocket 握手失败只报 `Unexpected response code: 200`、看不到真实原因 |
