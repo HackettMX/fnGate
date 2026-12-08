@@ -251,10 +251,9 @@ func (m *Manager) buildHTTPHandler(listenerID, scheme string) http.Handler {
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		r, found := pickRoute(view.routes[listenerID], req.Host, req.URL.Path)
 		if !found {
-			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			// 未匹配到路由时只回一个空 404：不暴露网关标识、入口端口与路由配置，
+			// 避免扫描器通过探测响应指纹摸清内部结构。诊断信息走访问日志。
 			rec.WriteHeader(http.StatusNotFound)
-			_, _ = fmt.Fprintf(w, "fnGate: 没有匹配的路由\n\n请求: %s%s\n入口端口: %d (%s)\n\n请检查「反向代理」中该入口下的域名与路径前缀。\n",
-				req.Host, req.URL.Path, l.Port, l.Protocol)
 			m.access(req, http.StatusNotFound, "-", "-", time.Since(start))
 			return
 		}

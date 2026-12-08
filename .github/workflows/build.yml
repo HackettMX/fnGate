@@ -121,6 +121,9 @@ jobs:
 
             ### 本版变更
 
+            **1.2.23**
+            - **未匹配路由时直接返回空 404**：之前会返回一段包含网关标识、请求 Host/Path、入口端口与「请检查反向代理配置」的提示页，扫描器或路径探测（如 `/CustomApp/index.asp`）能借此识别出 fnGate 并摸清入口结构。现在只回 `404` 空响应体，诊断信息仍写入访问日志。
+
             **1.2.22**
             - **反向代理新增「保留原始 Host」并默认开启**：转发时把客户端原始 `Host` 透传给后端（等价 nginx `proxy_set_header Host $host` / Apache `ProxyPreserveHost On`）。修复 Gitea / GitLab / Nextcloud 等依赖 Host 生成对外链接的服务检测到内网地址、报 `The detected web site URL is "http://内网IP:端口/" ... Mismatched app.ini ROOT_URL` 的问题。存量路由升级时自动开启，可在路由「策略」里关闭（退回旧行为）。
             - **请求头改写更安全**：忽略 `Host` 与 `$` 开头（nginx 变量）的值，避免字面量覆盖系统自动生成的 `X-Forwarded-Host` / `X-Forwarded-Proto`。

@@ -219,6 +219,49 @@ func TestHTTPProxyEndToEnd(t *testing.T) {
 	}
 }
 
+// 未匹配任何路由时必须返回空 404，不能回显 fnGate 标识、入口端口或路由配置。
+func TestUnmatchedRouteReturnsEmpty404(t *testing.T) {
+	m := newTestManager(t)
+	const lid = "listener-404"
+	err := m.store.Update(func(s *core.State) error {
+		s.Listeners = append(s.Listeners, core.Listener{
+			ID: lid, Name: "n404", Port: 0, Protocol: "http", Bind: "127.0.0.1", Enabled: true,
+		})
+		s.Routes = append(s.Routes, core.Route{
+			ID: "r-404", ListenerID: lid, Name: "svc", PathPrefix: "/svc", MatchType: "prefix",
+			Backend: "127.0.0.1:9", StripPrefix: true, Websocket: true, TimeoutMS: 3000, Enabled: true,
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if states := m.Apply(); len(states) != 1 || !states[0].Active {
+		t.Fatalf("入口启动失败: %+v", states)
+	}
+	m.mu.RLock()
+	rt := m.runtimes[lid]
+	m.mu.RUnlock()
+	if rt == nil {
+		t.Fatal("运行时监听未建立")
+	}
+	resp, err := http.Get("http://" + rt.ln.Addr().String() + "/CustomApp/index.asp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("未匹配路由应返回 404，实际 %d", resp.StatusCode)
+	}
+	if len(body) != 0 {
+		t.Errorf("未匹配路由应返回空响应体，实际 %q", body)
+	}
+	if strings.Contains(string(body), "fnGate") {
+		t.Error("响应体不应包含网关标识")
+	}
+}
+
 // 回归：WebSocket 握手必须能穿过 fnGate 反代。
 // 根因是 statusRecorder 包装 ResponseWriter 后吞掉了 Hijacker，
 // 导致 httputil.ReverseProxy 报 "can't switch protocols using non-Hijacker"。
